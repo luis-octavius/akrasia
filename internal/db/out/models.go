@@ -38,6 +38,7 @@ type Todo struct {
 	DueTime      sql.NullString
 	Recurrence   string
 	RepeatOn     sql.NullInt64
+	DeletedAt    sql.NullTime
 }
 
 type TodosHistory struct {
