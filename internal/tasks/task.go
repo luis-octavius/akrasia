@@ -171,6 +171,12 @@ func (tkm *TaskManager) DailyTodos(ctx context.Context) ([]TodoView, error) {
 	return todos, nil
 }
 
+// WeeklyTodos returns every weekly task with whether it is done for the
+// current week.
+func (tkm *TaskManager) WeeklyTodos(ctx context.Context) ([]TodoView, error) {
+	return tkm.listTodoViews(ctx, func(v TodoView) bool { return v.Recurrence == RecurWeekly })
+}
+
 // DeleteByName removes the task that best matches name and returns it, so
 // callers can show which task the fuzzy search actually picked. A parent
 // goes with its subtasks (returned in Subtasks); removing a pending

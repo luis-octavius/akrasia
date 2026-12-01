@@ -33,6 +33,15 @@ var weekdayNames = map[string]int{
 
 var weekdayKeys = [...]string{"", "mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 
+// WeekdayKey is the i18n key suffix of a weekday (Monday = 1, Sunday = 7):
+// "mon" .. "sun"; "" for a day out of range.
+func WeekdayKey(day int) string {
+	if day < 1 || day > 7 {
+		return ""
+	}
+	return weekdayKeys[day]
+}
+
 // ISOWeekday is time.Weekday with Monday = 1 and Sunday = 7.
 func ISOWeekday(t time.Time) int {
 	if t.Weekday() == time.Sunday {

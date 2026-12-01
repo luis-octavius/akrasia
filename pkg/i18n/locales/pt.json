@@ -375,7 +375,17 @@
 			"today": "Hoje",
 			"all": "Todas",
 			"daily": "Diárias",
+			"weekly": "Semanais",
 			"dump": "Dump"
+		},
+		"weekdays": {
+			"mon": "SEGUNDA",
+			"tue": "TERÇA",
+			"wed": "QUARTA",
+			"thu": "QUINTA",
+			"fri": "SEXTA",
+			"sat": "SÁBADO",
+			"sun": "DOMINGO"
 		},
 		"help": {
 			"up": "subir",

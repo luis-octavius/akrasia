@@ -375,7 +375,17 @@
 			"today": "Today",
 			"all": "All",
 			"daily": "Daily",
+			"weekly": "Weekly",
 			"dump": "Dump"
+		},
+		"weekdays": {
+			"mon": "MONDAY",
+			"tue": "TUESDAY",
+			"wed": "WEDNESDAY",
+			"thu": "THURSDAY",
+			"fri": "FRIDAY",
+			"sat": "SATURDAY",
+			"sun": "SUNDAY"
 		},
 		"help": {
 			"up": "up",

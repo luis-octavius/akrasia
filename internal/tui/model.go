@@ -23,6 +23,7 @@ type Service interface {
 	Today(ctx context.Context, opts tasks.TodayOptions) (tasks.TodayView, error)
 	ListTodos(ctx context.Context, priorityFilter string) ([]tasks.TodoView, error)
 	DailyTodos(ctx context.Context) ([]tasks.TodoView, error)
+	WeeklyTodos(ctx context.Context) ([]tasks.TodoView, error)
 	Dumps(ctx context.Context) ([]tasks.DumpEntry, error)
 	AddTodo(ctx context.Context, in tasks.NewTodo) (tasks.TodoView, error)
 	EditTodo(ctx context.Context, name string, patch tasks.TodoPatch) (tasks.TodoView, error)
@@ -44,6 +45,7 @@ const (
 	tabToday tab = iota
 	tabAll
 	tabDaily
+	tabWeekly
 	tabDump
 	tabCount
 )
@@ -56,6 +58,8 @@ func (t tab) title() string {
 		return i18n.T("tui.tabs.all")
 	case tabDaily:
 		return i18n.T("tui.tabs.daily")
+	case tabWeekly:
+		return i18n.T("tui.tabs.weekly")
 	default:
 		return i18n.T("tui.tabs.dump")
 	}
@@ -398,6 +402,10 @@ func fetchRows(ctx context.Context, svc Service, t tab) ([]row, error) {
 		todos, err := svc.DailyTodos(ctx)
 		return todoRows(todos), err
 
+	case tabWeekly:
+		todos, err := svc.WeeklyTodos(ctx)
+		return weeklyRows(todos), err
+
 	default:
 		dumps, err := svc.Dumps(ctx)
 		if err != nil {
@@ -456,6 +464,29 @@ func allRows(todos []tasks.TodoView) []row {
 	rows = appendSection(rows, i18n.T("tui.groups.weekly"), weekly)
 	rows = appendSection(rows, i18n.T("tui.groups.monthly"), monthly)
 	return appendSection(rows, i18n.T("tui.groups.dated"), dated)
+}
+
+// weeklyRows groups weekly tasks under a section per weekday, Monday to
+// Sunday; within a day, timed tasks come first in time order, as in allRows.
+func weeklyRows(todos []tasks.TodoView) []row {
+	byDay := make(map[int][]tasks.TodoView)
+	for _, todo := range todos {
+		byDay[todo.RepeatOn] = append(byDay[todo.RepeatOn], todo)
+	}
+
+	var rows []row
+	for day := 1; day <= 7; day++ {
+		group := byDay[day]
+		sort.SliceStable(group, func(i, j int) bool {
+			a, b := group[i], group[j]
+			if (a.DueTime == "") != (b.DueTime == "") {
+				return a.DueTime != ""
+			}
+			return a.DueTime < b.DueTime
+		})
+		rows = appendSection(rows, i18n.T("tui.weekdays."+tasks.WeekdayKey(day)), group)
+	}
+	return rows
 }
 
 // todoRows lists each task followed by its subtasks.
