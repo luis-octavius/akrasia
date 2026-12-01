@@ -292,6 +292,32 @@ History (3 rows):
 Current streak: 3 (counting history dates >= history_since = 2026-10-16)
 ```
 
+### Year in review
+
+`review` recaps a whole year: how many completions and active days it had,
+the breakdown by kind of task, and every completion grouped by month with
+its note. Tasks deleted since still count — marked "(deleted)" — which is
+why deleting keeps the history.
+
+```bash
+akrasia review                  # the current year
+akrasia review --year 2025      # another year
+Year in review — 2025
+286 completions · 141 active days
+daily 201 · weekly 48 · one-off 37
+2 of them on tasks deleted since
+
+JANUARY (24)
+  03  ✔ Morning run — 5km in 28 minutes
+  03  ✔ Read 30min
+  04  ✔ Review the week
+  …
+
+# the same review as a PDF document
+akrasia review --out review-2025.pdf
+PDF saved to review-2025.pdf
+```
+
 ### Dump
 
 A quick place for loose ideas: some will become tasks, some never will.
@@ -326,6 +352,10 @@ entry into a task through the new-task form.
 akrasia delete-by-name "Pay electricity" --yes
 Todo Pay electricity bill deleted successfully
 ```
+
+A deleted task leaves every list, but its history stays: the year review
+(above) still shows what you completed with it, marked "(deleted)", and its
+name can be reused right away.
 
 ### Backups
 

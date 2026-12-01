@@ -18,7 +18,7 @@ INSERT INTO todos (id, name, description, created_at, updated_at, concluded, exp
 VALUES (
   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 )
-RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on
+RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at
 `
 
 type AddTodoParams struct {
@@ -71,13 +71,14 @@ func (q *Queries) AddTodo(ctx context.Context, arg AddTodoParams) (Todo, error) 
 		&i.DueTime,
 		&i.Recurrence,
 		&i.RepeatOn,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const autoCompleteDelete = `-- name: AutoCompleteDelete :one
 SELECT name FROM todos 
-WHERE NAME LIKE ? || '%'
+WHERE NAME LIKE ? || '%' AND deleted_at IS NULL
 ORDER BY NAME LIMIT 5
 `
 
@@ -89,8 +90,8 @@ func (q *Queries) AutoCompleteDelete(ctx context.Context, dollar_1 sql.NullStrin
 }
 
 const checkExpired = `-- name: CheckExpired :many
-SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on FROM todos 
-WHERE expires_at < datetime('now') AND is_daily = false
+SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at FROM todos 
+WHERE expires_at < datetime('now') AND is_daily = false AND deleted_at IS NULL
 ORDER BY expires_at DESC
 `
 
@@ -118,6 +119,7 @@ func (q *Queries) CheckExpired(ctx context.Context) ([]Todo, error) {
 			&i.DueTime,
 			&i.Recurrence,
 			&i.RepeatOn,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -150,7 +152,8 @@ func (q *Queries) ClampSubtaskDates(ctx context.Context, arg ClampSubtaskDatesPa
 }
 
 const deleteSubtasks = `-- name: DeleteSubtasks :exec
-DELETE FROM todos
+UPDATE todos
+SET deleted_at = datetime('now', 'localtime')
 WHERE parent_id = ?
 `
 
@@ -160,10 +163,13 @@ func (q *Queries) DeleteSubtasks(ctx context.Context, parentID uuid.NullUUID) er
 }
 
 const deleteTodoByID = `-- name: DeleteTodoByID :exec
-DELETE FROM todos
+UPDATE todos
+SET deleted_at = datetime('now', 'localtime')
 WHERE id = ?
 `
 
+// Soft delete: the row stays so its history remains linked for the year
+// review; it just stops showing up in every list.
 func (q *Queries) DeleteTodoByID(ctx context.Context, id interface{}) error {
 	_, err := q.db.ExecContext(ctx, deleteTodoByID, id)
 	return err
@@ -190,8 +196,8 @@ func (q *Queries) ExtendHistorySince(ctx context.Context, arg ExtendHistorySince
 }
 
 const getDailyTodos = `-- name: GetDailyTodos :many
-SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on FROM todos 
-WHERE is_daily = true
+SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at FROM todos 
+WHERE is_daily = true AND deleted_at IS NULL
 `
 
 func (q *Queries) GetDailyTodos(ctx context.Context) ([]Todo, error) {
@@ -218,6 +224,7 @@ func (q *Queries) GetDailyTodos(ctx context.Context) ([]Todo, error) {
 			&i.DueTime,
 			&i.Recurrence,
 			&i.RepeatOn,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -234,7 +241,7 @@ func (q *Queries) GetDailyTodos(ctx context.Context) ([]Todo, error) {
 
 const getIDByName = `-- name: GetIDByName :one
 SELECT id FROM todos 
-WHERE name = ?
+WHERE name = ? AND deleted_at IS NULL
 `
 
 func (q *Queries) GetIDByName(ctx context.Context, name string) (interface{}, error) {
@@ -245,11 +252,12 @@ func (q *Queries) GetIDByName(ctx context.Context, name string) (interface{}, er
 }
 
 const getSubtaskByPath = `-- name: GetSubtaskByPath :one
-SELECT c.id, c.name, c.description, c.created_at, c.updated_at, c.concluded, c.expires_at, c.priority, c.is_daily, c.history_since, c.parent_id, c.due_time, c.recurrence, c.repeat_on, p.name AS parent_name
+SELECT c.id, c.name, c.description, c.created_at, c.updated_at, c.concluded, c.expires_at, c.priority, c.is_daily, c.history_since, c.parent_id, c.due_time, c.recurrence, c.repeat_on, c.deleted_at, p.name AS parent_name
 FROM todos c
 JOIN todos p ON p.id = c.parent_id
 WHERE LOWER(p.name) = ?1 AND p.parent_id IS NULL
   AND LOWER(c.name) = ?2
+  AND c.deleted_at IS NULL
 `
 
 type GetSubtaskByPathParams struct {
@@ -272,6 +280,7 @@ type GetSubtaskByPathRow struct {
 	DueTime      sql.NullString
 	Recurrence   string
 	RepeatOn     sql.NullInt64
+	DeletedAt    sql.NullTime
 	ParentName   string
 }
 
@@ -294,6 +303,7 @@ func (q *Queries) GetSubtaskByPath(ctx context.Context, arg GetSubtaskByPathPara
 		&i.DueTime,
 		&i.Recurrence,
 		&i.RepeatOn,
+		&i.DeletedAt,
 		&i.ParentName,
 	)
 	return i, err
@@ -301,7 +311,7 @@ func (q *Queries) GetSubtaskByPath(ctx context.Context, arg GetSubtaskByPathPara
 
 const getTodoByName = `-- name: GetTodoByName :many
 WITH ranked_todos AS (
-  SELECT t.id, t.name, t.description, t.created_at, t.updated_at, t.concluded, t.expires_at, t.priority, t.is_daily, t.history_since, t.parent_id, t.due_time, t.recurrence, t.repeat_on,
+  SELECT t.id, t.name, t.description, t.created_at, t.updated_at, t.concluded, t.expires_at, t.priority, t.is_daily, t.history_since, t.parent_id, t.due_time, t.recurrence, t.repeat_on, t.deleted_at,
     COALESCE(p.name, '') AS parent_name,
     CASE
     -- same text (case-insensitive; the caller passes a lowercase term)
@@ -313,8 +323,9 @@ WITH ranked_todos AS (
   FROM todos t
   LEFT JOIN todos p ON p.id = t.parent_id
   WHERE t.name LIKE '%' || ?1 || '%'
+    AND t.deleted_at IS NULL
 )
-SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, parent_name, relevance FROM ranked_todos
+SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at, parent_name, relevance FROM ranked_todos
 ORDER BY relevance, parent_name != '', name COLLATE NOCASE
 LIMIT 20
 `
@@ -334,6 +345,7 @@ type GetTodoByNameRow struct {
 	DueTime      sql.NullString
 	Recurrence   string
 	RepeatOn     sql.NullInt64
+	DeletedAt    sql.NullTime
 	ParentName   string
 	Relevance    int64
 }
@@ -364,6 +376,7 @@ func (q *Queries) GetTodoByName(ctx context.Context, term string) ([]GetTodoByNa
 			&i.DueTime,
 			&i.Recurrence,
 			&i.RepeatOn,
+			&i.DeletedAt,
 			&i.ParentName,
 			&i.Relevance,
 		); err != nil {
@@ -381,7 +394,8 @@ func (q *Queries) GetTodoByName(ctx context.Context, term string) ([]GetTodoByNa
 }
 
 const getTodos = `-- name: GetTodos :many
-SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on FROM todos
+SELECT id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at FROM todos
+WHERE deleted_at IS NULL
 ORDER BY expires_at
 `
 
@@ -409,6 +423,7 @@ func (q *Queries) GetTodos(ctx context.Context) ([]Todo, error) {
 			&i.DueTime,
 			&i.Recurrence,
 			&i.RepeatOn,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -424,7 +439,7 @@ func (q *Queries) GetTodos(ctx context.Context) ([]Todo, error) {
 }
 
 const listTodosWithTodayStatus = `-- name: ListTodosWithTodayStatus :many
-SELECT t.id, t.name, t.description, t.created_at, t.updated_at, t.concluded, t.expires_at, t.priority, t.is_daily, t.history_since, t.parent_id, t.due_time, t.recurrence, t.repeat_on,
+SELECT t.id, t.name, t.description, t.created_at, t.updated_at, t.concluded, t.expires_at, t.priority, t.is_daily, t.history_since, t.parent_id, t.due_time, t.recurrence, t.repeat_on, t.deleted_at,
   CAST(COALESCE(h.completed, 0) AS BOOLEAN) AS done_today,
   CAST(EXISTS (
     SELECT 1 FROM todos_history p
@@ -438,6 +453,7 @@ SELECT t.id, t.name, t.description, t.created_at, t.updated_at, t.concluded, t.e
 FROM todos t 
 LEFT JOIN todos_history h 
 ON h.todo_id = t.id AND h.date = date('now', 'localtime')
+WHERE t.deleted_at IS NULL
 ORDER BY t.expires_at
 `
 
@@ -456,6 +472,7 @@ type ListTodosWithTodayStatusRow struct {
 	DueTime      sql.NullString
 	Recurrence   string
 	RepeatOn     sql.NullInt64
+	DeletedAt    sql.NullTime
 	DoneToday    bool
 	DonePeriod   bool
 }
@@ -488,6 +505,7 @@ func (q *Queries) ListTodosWithTodayStatus(ctx context.Context) ([]ListTodosWith
 			&i.DueTime,
 			&i.Recurrence,
 			&i.RepeatOn,
+			&i.DeletedAt,
 			&i.DoneToday,
 			&i.DonePeriod,
 		); err != nil {
@@ -557,7 +575,7 @@ SET name = ?1,
     history_since = COALESCE(history_since, date('now', 'localtime')),
     updated_at = ?9
 WHERE id = ?10
-RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on
+RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at
 `
 
 type UpdateTodoParams struct {
@@ -605,6 +623,7 @@ func (q *Queries) UpdateTodo(ctx context.Context, arg UpdateTodoParams) (Todo, e
 		&i.DueTime,
 		&i.Recurrence,
 		&i.RepeatOn,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -613,7 +632,7 @@ const updateTodoStatusById = `-- name: UpdateTodoStatusById :one
 UPDATE todos 
 SET concluded = 1, updated_at = datetime('now', 'localtime')
 WHERE id = ?
-RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on
+RETURNING id, name, description, created_at, updated_at, concluded, expires_at, priority, is_daily, history_since, parent_id, due_time, recurrence, repeat_on, deleted_at
 `
 
 func (q *Queries) UpdateTodoStatusById(ctx context.Context, id interface{}) (Todo, error) {
@@ -634,6 +653,7 @@ func (q *Queries) UpdateTodoStatusById(ctx context.Context, id interface{}) (Tod
 		&i.DueTime,
 		&i.Recurrence,
 		&i.RepeatOn,
+		&i.DeletedAt,
 	)
 	return i, err
 }

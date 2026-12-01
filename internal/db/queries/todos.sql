@@ -16,11 +16,12 @@ WHERE id = sqlc.arg(id)
 
 -- name: GetTodos :many 
 SELECT * FROM todos
+WHERE deleted_at IS NULL
 ORDER BY expires_at; 
 
 -- name: GetDailyTodos :many 
 SELECT * FROM todos 
-WHERE is_daily = true; 
+WHERE is_daily = true AND deleted_at IS NULL; 
 
 -- name: GetTodoByName :many
 -- Candidates for a fuzzy name search, best first. Subtasks come with their
@@ -38,6 +39,7 @@ WITH ranked_todos AS (
   FROM todos t
   LEFT JOIN todos p ON p.id = t.parent_id
   WHERE t.name LIKE '%' || sqlc.arg(term) || '%'
+    AND t.deleted_at IS NULL
 )
 SELECT * FROM ranked_todos
 ORDER BY relevance, parent_name != '', name COLLATE NOCASE
@@ -49,11 +51,12 @@ SELECT c.*, p.name AS parent_name
 FROM todos c
 JOIN todos p ON p.id = c.parent_id
 WHERE LOWER(p.name) = sqlc.arg(parent) AND p.parent_id IS NULL
-  AND LOWER(c.name) = sqlc.arg(child);
+  AND LOWER(c.name) = sqlc.arg(child)
+  AND c.deleted_at IS NULL;
 
 -- name: GetIDByName :one 
 SELECT id FROM todos 
-WHERE name = ?;
+WHERE name = ? AND deleted_at IS NULL;
 
 -- name: UpdateTodoStatusById :one 
 UPDATE todos 
@@ -80,11 +83,15 @@ WHERE id = sqlc.arg(id)
 RETURNING *;
 
 -- name: DeleteTodoByID :exec
-DELETE FROM todos
+-- Soft delete: the row stays so its history remains linked for the year
+-- review; it just stops showing up in every list.
+UPDATE todos
+SET deleted_at = datetime('now', 'localtime')
 WHERE id = ?;
 
 -- name: DeleteSubtasks :exec
-DELETE FROM todos
+UPDATE todos
+SET deleted_at = datetime('now', 'localtime')
 WHERE parent_id = ?;
 
 -- name: ReopenTodo :exec
@@ -111,12 +118,12 @@ WHERE parent_id = sqlc.arg(parent_id) AND expires_at > sqlc.arg(expires_at);
 
 -- name: CheckExpired :many 
 SELECT * FROM todos 
-WHERE expires_at < datetime('now') AND is_daily = false
+WHERE expires_at < datetime('now') AND is_daily = false AND deleted_at IS NULL
 ORDER BY expires_at DESC;
 
 -- name: AutoCompleteDelete :one 
 SELECT name FROM todos 
-WHERE NAME LIKE ? || '%'
+WHERE NAME LIKE ? || '%' AND deleted_at IS NULL
 ORDER BY NAME LIMIT 5;
 
 -- name: ListTodosWithTodayStatus :many
@@ -138,4 +145,5 @@ SELECT t.*,
 FROM todos t 
 LEFT JOIN todos_history h 
 ON h.todo_id = t.id AND h.date = date('now', 'localtime')
+WHERE t.deleted_at IS NULL
 ORDER BY t.expires_at;

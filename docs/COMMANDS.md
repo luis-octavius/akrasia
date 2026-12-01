@@ -9,7 +9,7 @@ Below the tabs, a bar shows today's progress (see `akrasia progress`).
 | Key | Action |
 | --- | --- |
 | `↑` `↓` / `home` `end` | move / jump to top or bottom |
-| `tab` `shift+tab` / `←` `→` | switch tabs (Today, All, Daily, Dump); All is grouped into daily, weekly, monthly and dated tasks |
+| `tab` `shift+tab` / `←` `→` | switch tabs (Today, All, Daily, Weekly, Dump); All is grouped into daily, weekly, monthly and dated tasks, Weekly into the days of the week |
 | `space` | complete the selected task (asks for optional notes, then shows a quote; `esc` closes it). On a task already done today, it opens today's note to rewrite it. On a task with pending subtasks, it asks before completing them too |
 | `a` | new task (on the Dump tab: new dump entry) |
 | `s` | new subtask of the selected task (or of the selected subtask's parent) |
@@ -69,6 +69,7 @@ Available Commands:
  nt  notes            show the notes written each day a task was completed
  pg  progress         show today's progress (tasks done out of today's tasks)
      restore          replace the database with a backup (the current one is saved first)
+ rv  review           everything you completed in a year, in the terminal or as a PDF
  cs  streak           get the current streak of provided todo
  td  today            show a daily focus dashboard (overdue, due today, recurring pending, expiring soon)
      tui              open the interactive terminal interface
@@ -97,6 +98,7 @@ Available Commands:
 | `update-status` | `--notes "text"` (saved in the task's history for today; completing again the same day replaces it), `--yes` (complete a task with pending subtasks, and them, without asking) |
 | `dump` | `--delete N`, `--to-task N` (with optional `--priority`, `--daily`, `--weekly`, `--monthly`, `--on`, `--date`, `--time`); `N` is the number `akrasia dump` prints |
 | `notes` | `--limit N` days (default 30, `0` = all) |
+| `review` | `--year YYYY` (default: the current year), `--out file.pdf` (also writes the review as a PDF) |
 | `delete-by-name` | `--yes` (required) |
 | `backup list` | `--profile <name>` (another machine's copies) |
 | `restore` | `--yes` (skip the question; required in scripts), `--profile <name>` (with `latest`) |

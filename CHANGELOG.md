@@ -6,6 +6,29 @@ All notable changes to Akrasia are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Year in review.** `akrasia review` (alias `rv`) recaps everything you
+  completed in a year: the totals (completions and active days), the
+  breakdown by kind of task, and every completion grouped by month with its
+  note.
+  - `--year 2025` reviews another year (default: the current one).
+  - `--out review-2026.pdf` also writes the review as a PDF document, in
+    the app's language.
+  - Tasks deleted since still count, marked "(deleted)" — keeping their
+    history is exactly why deleting is now soft (see Changed).
+
+- **TUI: a Weekly tab** between Daily and Dump, grouping the weekly tasks
+  by day of the week (MONDAY … SUNDAY), timed tasks first by time of day.
+
+### Changed
+
+- **Deleting a task is now a soft delete.** The task leaves every list, but
+  its history rows stay linked, so the year review can still show what was
+  done with it, and its name can be reused right away. Migration 013 adds
+  `todos.deleted_at` and makes the name indexes partial. There is no
+  restore command yet.
+
 ## [2.8.0] - 2026-10-26
 
 ### Added

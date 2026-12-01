@@ -1039,6 +1039,7 @@ func init() {
 		"progressCmd":             progressCmd,
 		"editCmd":                 editCmd,
 		"notesCmd":                notesCmd,
+		"reviewCmd":               reviewCmd,
 		"config":                  config,
 		"backupCmd":               backupCmd,
 		"restoreCmd":              restoreCmd,
@@ -1095,6 +1096,8 @@ func init() {
 	dumpCmd.Flags().IntSliceVar(&dumpDate, "date", nil, i18n.T("commands.flags.dumpDate"))
 	dumpCmd.Flags().StringVar(&dumpTime, "time", "", i18n.T("commands.flags.dumpTime"))
 	notesCmd.Flags().IntVar(&notesLimit, "limit", 30, i18n.T("commands.flags.notesLimit"))
+	reviewCmd.Flags().IntVar(&reviewYear, "year", 0, i18n.T("commands.flags.reviewYear"))
+	reviewCmd.Flags().StringVar(&reviewOut, "out", "", i18n.T("commands.flags.reviewOut"))
 	editCmd.Flags().StringVar(&editName, "name", "", i18n.T("commands.flags.editName"))
 	editCmd.Flags().StringVar(&editDescription, "desc", "", i18n.T("commands.flags.editDescription"))
 	editCmd.Flags().StringVar(&editPriority, "priority", "", i18n.T("commands.flags.editPriority"))

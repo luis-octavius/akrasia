@@ -24,6 +24,7 @@ type fakeService struct {
 	today    tasks.TodayView
 	all      []tasks.TodoView
 	daily    []tasks.TodoView
+	weekly   []tasks.TodoView
 	dumps    []tasks.DumpEntry
 	streak   int64
 	periods  []tasks.StreakPeriod
@@ -61,6 +62,11 @@ func (f *fakeService) ListTodos(context.Context, string) ([]tasks.TodoView, erro
 func (f *fakeService) DailyTodos(context.Context) ([]tasks.TodoView, error) {
 	f.called("daily")
 	return f.daily, f.err
+}
+
+func (f *fakeService) WeeklyTodos(context.Context) ([]tasks.TodoView, error) {
+	f.called("weekly")
+	return f.weekly, f.err
 }
 
 func (f *fakeService) Dumps(context.Context) ([]tasks.DumpEntry, error) {
@@ -1187,6 +1193,54 @@ func TestEditFormRepeatField(t *testing.T) {
 	if len(svc.edited) != 1 || svc.edited[0].patch.Recurrence == nil || *svc.edited[0].patch.Recurrence != tasks.RecurWeekly ||
 		svc.edited[0].patch.RepeatOn == nil || *svc.edited[0].patch.RepeatOn != 1 {
 		t.Fatalf("expected weekly on Monday, got %+v (form err %v)", svc.edited, m.form.err)
+	}
+}
+
+func TestWeeklyTabGroupsByWeekday(t *testing.T) {
+	weekly := func(name string, on int, clock string) tasks.TodoView {
+		v := todo(name)
+		v.IsDaily, v.Recurrence, v.RepeatOn, v.DueTime = true, tasks.RecurWeekly, on, clock
+		return v
+	}
+	svc := &fakeService{weekly: []tasks.TodoView{
+		weekly("review", 5, ""),
+		weekly("gym", 1, ""),
+		weekly("run", 1, "07:00"),
+		weekly("call", 3, "15:00"),
+	}}
+
+	// Today -> All -> Daily -> Weekly
+	m := send(t, start(t, svc, KeymapDefault), keyTab, keyTab, keyTab)
+	if m.active != tabWeekly {
+		t.Fatalf("expected the Weekly tab, got %v", m.active)
+	}
+
+	var got []string
+	for _, r := range m.rows() {
+		switch {
+		case r.header != "":
+			got = append(got, "#"+r.header)
+		case r.todo != nil:
+			got = append(got, r.todo.Name)
+		}
+	}
+	want := []string{
+		"#" + i18n.T("tui.weekdays.mon"), "run", "gym", // timed first
+		"#" + i18n.T("tui.weekdays.wed"), "call",
+		"#" + i18n.T("tui.weekdays.fri"), "review",
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("Weekly tab rows = %v, want %v", got, want)
+	}
+	if svc.calls["weekly"] != 1 {
+		t.Fatalf("the tab should load once, loaded %d times", svc.calls["weekly"])
+	}
+
+	// days without tasks have no header
+	svc = &fakeService{weekly: []tasks.TodoView{weekly("gym", 2, "")}}
+	m = send(t, start(t, svc, KeymapDefault), keyTab, keyTab, keyTab)
+	if rows := m.rows(); len(rows) != 2 || rows[0].header != i18n.T("tui.weekdays.tue") {
+		t.Fatalf("only the Tuesday section should show, got %+v", rows)
 	}
 }
 
